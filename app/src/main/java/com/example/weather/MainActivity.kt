@@ -3,8 +3,10 @@ package com.example.weather
 import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -23,6 +25,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.example.weather.ui.theme.WeatherTheme
 
@@ -44,31 +47,56 @@ class MainActivity : ComponentActivity() {
 fun CityScreen(modifier: Modifier = Modifier) {
     val context = LocalContext.current
     var city by rememberSaveable { mutableStateOf("") }
+    // id komunikatu z zasobów (0 = brak błędu); przetrwa obrót
+    var errorRes by rememberSaveable { mutableStateOf(0) }
+    // true, dopóki drugi ekran jest otwarty -> blokada podwójnego kliknięcia
+    var waiting by rememberSaveable { mutableStateOf(false) }
+
+    // Odbiór wyniku z WeatherActivity (odpowiednik registerForActivityResult w Compose)
+    val launcher = rememberLauncherForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        waiting = false
+        if (result.resultCode == WeatherActivity.RESULT_ERROR) {
+            errorRes = result.data?.getIntExtra(WeatherActivity.EXTRA_ERROR, 0) ?: 0
+        }
+    }
 
     Column(modifier = modifier.fillMaxSize().padding(16.dp)) {
-        Text("Aktualna pogoda", style = MaterialTheme.typography.headlineMedium)
+        Text(
+            stringResource(R.string.title_current_weather),
+            style = MaterialTheme.typography.headlineMedium
+        )
         Spacer(Modifier.height(16.dp))
 
         OutlinedTextField(
             value = city,
-            onValueChange = { city = it },
-            label = { Text("Miasto") },
+            onValueChange = {
+                city = it
+                errorRes = 0          // użytkownik poprawia -> chowamy komunikat
+            },
+            label = { Text(stringResource(R.string.label_city)) },
             singleLine = true,
+            isError = errorRes != 0,
+            supportingText = {
+                if (errorRes != 0) Text(stringResource(errorRes))
+            },
             modifier = Modifier.fillMaxWidth()
         )
         Spacer(Modifier.height(16.dp))
 
         Button(
             onClick = {
-                val intent = Intent(context, WeatherActivity::class.java).apply {
-                    putExtra(WeatherActivity.EXTRA_CITY, city.trim())
-                }
-                context.startActivity(intent)
+                waiting = true
+                errorRes = 0
+                val intent = Intent(context, WeatherActivity::class.java)
+                    .putExtra(WeatherActivity.EXTRA_CITY, city.trim())
+                launcher.launch(intent)
             },
-            enabled = city.isNotBlank(),   // puste pole = brak zapytania (2.1)
+            enabled = city.isNotBlank() && !waiting,   // puste pole / już czekamy -> brak zapytania
             modifier = Modifier.fillMaxWidth()
         ) {
-            Text("Sprawdź pogodę")
+            Text(stringResource(R.string.button_check_weather))
         }
     }
 }
