@@ -27,6 +27,11 @@ class WeatherActivity : ComponentActivity() {
 
         val city = intent.getStringExtra(EXTRA_CITY) ?: ""
 
+        android.util.Log.d(
+            "WeatherApp",
+            "klucz ma ${BuildConfig.OPENWEATHER_API_KEY.length} znaków"
+        )
+
         setContent {
             WeatherTheme {
                 Scaffold(modifier = Modifier.fillMaxSize()) { innerPadding ->
@@ -39,7 +44,9 @@ class WeatherActivity : ComponentActivity() {
 
 @Composable
 fun WeatherScreen(city: String, modifier: Modifier = Modifier) {
-    Column(modifier = modifier.fillMaxSize().padding(16.dp)) {
+    Column(modifier = modifier
+        .fillMaxSize()
+        .padding(16.dp)) {
         Text(city, style = MaterialTheme.typography.headlineMedium)
         Text("tu pojawi się pogoda", style = MaterialTheme.typography.bodySmall)
     }
