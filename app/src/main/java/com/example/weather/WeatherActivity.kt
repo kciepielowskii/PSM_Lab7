@@ -5,9 +5,15 @@ import android.util.Log
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.Card
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
@@ -15,17 +21,19 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.example.weather.ui.theme.WeatherTheme
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
 import java.net.URLEncoder
 import java.util.Locale
+import kotlin.math.roundToInt
 
 const val LOG_TAG = "WeatherApp"
 
@@ -51,26 +59,26 @@ class WeatherActivity : ComponentActivity() {
     }
 }
 
-/** Wynik surowego zapytania: kod HTTP + treść. */
+// ---------- Sieć ----------
+
 data class HttpResult(val code: Int, val body: String)
 
-/** 1.2: adres z ZAKODOWANĄ nazwą miasta, zawsze https (1.3). */
+/** 1.2: adres z zakodowaną nazwą miasta, zawsze https (1.3). */
 fun buildWeatherUrl(city: String): URL {
-    val q = URLEncoder.encode("$city,pl", "UTF-8")          // "Zielona Góra" -> "Zielona+G%C3%B3ra"
-    val lang = Locale.getDefault().language                  // język opisu = język urządzenia
-    val key = BuildConfig.OPENWEATHER_API_KEY                // klucz spoza kodu (1.4)
+    val q = URLEncoder.encode("$city,pl", "UTF-8")
+    val lang = Locale.getDefault().language
+    val key = BuildConfig.OPENWEATHER_API_KEY
     return URL("https://api.openweathermap.org/data/2.5/weather?q=$q&appid=$key&units=metric&lang=$lang")
 }
 
-/** 1.5: zapytanie GET z limitami czasu. Wywoływać tylko poza wątkiem głównym. */
+/** 1.5: GET z limitami czasu. Tylko poza wątkiem głównym. */
 fun fetchWeather(city: String): HttpResult {
     val connection = buildWeatherUrl(city).openConnection() as HttpURLConnection
     try {
         connection.requestMethod = "GET"
-        connection.connectTimeout = 10_000   // ms na nawiązanie połączenia
-        connection.readTimeout = 10_000      // ms na odpowiedź
+        connection.connectTimeout = 10_000
+        connection.readTimeout = 10_000
         val code = connection.responseCode
-        // przy kodzie błędu treść jest w errorStream, nie w inputStream
         val stream = if (code in 200..299) connection.inputStream else connection.errorStream
         val body = stream?.bufferedReader()?.use { it.readText() } ?: ""
         return HttpResult(code, body)
@@ -79,23 +87,82 @@ fun fetchWeather(city: String): HttpResult {
     }
 }
 
+// ---------- Rozbiór odpowiedzi (1.6) ----------
+
+data class WeatherData(
+    val cityName: String,
+    val description: String,
+    val temp: Double,
+    val feelsLike: Double,
+    val humidity: Int,
+    val pressure: Int,
+    val windSpeed: Double
+)
+
+fun parseWeather(body: String): WeatherData {
+    val root = JSONObject(body)
+    val main = root.getJSONObject("main")              // temp, feels_like, humidity, pressure
+    val weather = root.getJSONArray("weather")         // opis jest elementem TABLICY
+        .getJSONObject(0)
+    val wind = root.getJSONObject("wind")
+    return WeatherData(
+        cityName = root.getString("name"),
+        description = weather.getString("description"),
+        temp = main.getDouble("temp"),
+        feelsLike = main.getDouble("feels_like"),
+        humidity = main.getInt("humidity"),
+        pressure = main.getInt("pressure"),
+        windSpeed = wind.getDouble("speed")
+    )
+}
+
+// ---------- Ekran ----------
+
 @Composable
 fun WeatherScreen(city: String, modifier: Modifier = Modifier) {
-    var status by rememberSaveable { mutableStateOf("pobieranie…") }
+    var weather by remember { mutableStateOf<WeatherData?>(null) }
 
-    // Klucz `city`: zapytanie idzie RAZ po wejściu na ekran, a nie przy każdej rekompozycji
     LaunchedEffect(city) {
         Log.d(LOG_TAG, "wysyłam zapytanie dla: $city")
-        val result = withContext(Dispatchers.IO) {          // wątek roboczy, nie główny
-            fetchWeather(city)
-        }
+        val result = withContext(Dispatchers.IO) { fetchWeather(city) }
         Log.d(LOG_TAG, "kod: ${result.code}")
         Log.d(LOG_TAG, "odpowiedź: ${result.body}")
-        status = "kod odpowiedzi: ${result.code}"
+        if (result.code == 200) {
+            weather = parseWeather(result.body)
+        }
     }
 
     Column(modifier = modifier.fillMaxSize().padding(16.dp)) {
-        Text(city, style = MaterialTheme.typography.headlineMedium)
-        Text(status, style = MaterialTheme.typography.bodySmall)
+        val w = weather
+        if (w == null) {
+            Text(city, style = MaterialTheme.typography.headlineMedium)
+            Text("pobieranie…", style = MaterialTheme.typography.bodySmall)
+        } else {
+            Text(w.cityName, style = MaterialTheme.typography.headlineMedium)
+            Text(w.description, style = MaterialTheme.typography.bodyMedium)
+            Spacer(Modifier.height(8.dp))
+            Text("${w.temp.roundToInt()}°C", style = MaterialTheme.typography.displayMedium)
+            Spacer(Modifier.height(16.dp))
+
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                InfoRow("Odczuwalna", "${w.feelsLike.roundToInt()}°C")
+                InfoRow("Wilgotność", "${w.humidity}%")
+                InfoRow("Ciśnienie", "${w.pressure} hPa")
+                InfoRow("Wiatr", "${w.windSpeed} m/s")
+            }
+        }
+    }
+}
+
+@Composable
+fun InfoRow(label: String, value: String) {
+    Card(modifier = Modifier.fillMaxWidth()) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Text(label)
+            Text(value)
+        }
     }
 }
