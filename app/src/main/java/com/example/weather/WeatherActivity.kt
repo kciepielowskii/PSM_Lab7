@@ -167,6 +167,10 @@ fun WeatherScreen(city: String, modifier: Modifier = Modifier) {
 
         // Nieudane zapytanie: wracamy na pierwszy ekran z powodem
         val s = state
+        // Zapis tylko po udanym zapytaniu -> literówka nie zostanie zapamiętana
+        if (s is WeatherUiState.Ready) {
+            activity?.let { CityStore.save(it, city) }
+        }
         if (s is WeatherUiState.Failed) {
             val data = Intent().putExtra(WeatherActivity.EXTRA_ERROR, s.message)
             activity?.setResult(WeatherActivity.RESULT_ERROR, data)

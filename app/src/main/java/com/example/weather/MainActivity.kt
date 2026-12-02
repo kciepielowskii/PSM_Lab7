@@ -46,7 +46,7 @@ class MainActivity : ComponentActivity() {
 @Composable
 fun CityScreen(modifier: Modifier = Modifier) {
     val context = LocalContext.current
-    var city by rememberSaveable { mutableStateOf("") }
+    var city by rememberSaveable { mutableStateOf(CityStore.load(context)) }
     // id komunikatu z zasobów (0 = brak błędu); przetrwa obrót
     var errorRes by rememberSaveable { mutableStateOf(0) }
     // true, dopóki drugi ekran jest otwarty -> blokada podwójnego kliknięcia
