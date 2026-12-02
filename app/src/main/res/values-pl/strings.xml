@@ -1,0 +1,21 @@
+<resources>
+    <string name="app_name">Pogoda</string>
+
+    <!-- Pierwszy ekran -->
+    <string name="title_current_weather">Aktualna pogoda</string>
+    <string name="label_city">Miasto</string>
+    <string name="button_check_weather">Sprawdź pogodę</string>
+
+    <!-- Drugi ekran -->
+    <string name="loading">Pobieranie pogody…</string>
+    <string name="label_feels_like">Odczuwalna</string>
+    <string name="label_humidity">Wilgotność</string>
+    <string name="label_pressure">Ciśnienie</string>
+    <string name="label_wind">Wiatr</string>
+
+    <!-- Błędy (zadanie 2) -->
+    <string name="error_city_not_found">Nie znaleziono takiego miasta. Proszę sprawdzić pisownię.</string>
+    <string name="error_no_connection">Brak połączenia z internetem. Sprawdź sieć i spróbuj ponownie.</string>
+    <string name="error_api_key">Błąd konfiguracji aplikacji (klucz API). Skontaktuj się z autorem.</string>
+    <string name="error_unexpected">Coś poszło nie tak z odpowiedzią serwera. Spróbuj ponownie później.</string>
+</resources>

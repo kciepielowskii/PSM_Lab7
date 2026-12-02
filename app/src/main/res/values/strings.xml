@@ -1,4 +1,21 @@
 <resources>
     <string name="app_name">Weather</string>
-    <string name="title_activity_weather">WeatherActivity</string>
+
+    <!-- Pierwszy ekran -->
+    <string name="title_current_weather">Current weather</string>
+    <string name="label_city">City</string>
+    <string name="button_check_weather">Check weather</string>
+
+    <!-- Drugi ekran -->
+    <string name="loading">Loading weather…</string>
+    <string name="label_feels_like">Feels like</string>
+    <string name="label_humidity">Humidity</string>
+    <string name="label_pressure">Pressure</string>
+    <string name="label_wind">Wind</string>
+
+    <!-- Błędy (zadanie 2) -->
+    <string name="error_city_not_found">City not found. Please check the spelling.</string>
+    <string name="error_no_connection">No internet connection. Check your network and try again.</string>
+    <string name="error_api_key">App configuration error (API key). Please contact the developer.</string>
+    <string name="error_unexpected">Unexpected server response. Please try again later.</string>
 </resources>
