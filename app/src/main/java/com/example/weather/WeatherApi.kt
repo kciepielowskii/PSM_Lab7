@@ -62,14 +62,14 @@ interface OpenWeatherApi {
     ): WeatherResponse
 }
 
+/** Wspólna konfiguracja JSON - używana przez Retrofit i przez testy. */
+val weatherJson = Json { ignoreUnknownKeys = true }
 object WeatherApi {
     private const val BASE_URL = "https://api.openweathermap.org/data/2.5/"   // musi kończyć się "/"
 
-    private val json = Json { ignoreUnknownKeys = true }
-
     val service: OpenWeatherApi = Retrofit.Builder()
         .baseUrl(BASE_URL)
-        .addConverterFactory(json.asConverterFactory("application/json".toMediaType()))
+        .addConverterFactory(weatherJson.asConverterFactory("application/json".toMediaType()))
         .build()
         .create(OpenWeatherApi::class.java)
 }
