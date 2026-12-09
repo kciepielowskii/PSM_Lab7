@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -30,11 +31,13 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleStartEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import coil3.compose.AsyncImage
 import com.example.weather.ui.theme.WeatherTheme
 import java.text.DateFormat
 import java.util.Date
@@ -68,6 +71,7 @@ class WeatherActivity : ComponentActivity() {
 data class WeatherData(
     val cityName: String,
     val description: String,
+    val iconUrl: String?,                  // adres ikony warunków (zadanie 4)
     val temp: Double,
     val feelsLike: Double,
     val humidity: Int,
@@ -159,8 +163,14 @@ fun LoadingContent(city: String) {
 
 @Composable
 fun ReadyContent(w: WeatherData) {
-    Text(w.cityName, style = MaterialTheme.typography.headlineMedium)
-    Text(w.description, style = MaterialTheme.typography.bodyMedium)
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        WeatherIcon(w)
+        Spacer(Modifier.width(12.dp))
+        Column {
+            Text(w.cityName, style = MaterialTheme.typography.headlineMedium)
+            Text(w.description, style = MaterialTheme.typography.bodyMedium)
+        }
+    }
     Spacer(Modifier.height(8.dp))
     Text("${w.temp.roundToInt()}°C", style = MaterialTheme.typography.displayMedium)
     Spacer(Modifier.height(16.dp))
@@ -170,6 +180,22 @@ fun ReadyContent(w: WeatherData) {
         InfoRow(stringResource(R.string.label_pressure), "${w.pressure} hPa")
         InfoRow(stringResource(R.string.label_wind), "${w.windSpeed} m/s")
     }
+}
+
+/**
+ * Ikona z sieci (Coil). Stały rozmiar 64 dp -> ekran nie podskakuje, gdy obrazek dojdzie;
+ * obrazek serwisu ma 100 px, więc większy wyglądałby na rozmyty.
+ */
+@Composable
+fun WeatherIcon(w: WeatherData) {
+    AsyncImage(
+        model = w.iconUrl,
+        contentDescription = w.description,   // czytnik ekranu odczyta warunki, nie ciszę
+        placeholder = painterResource(R.drawable.ic_weather_placeholder),
+        error = painterResource(R.drawable.ic_weather_error),
+        fallback = painterResource(R.drawable.ic_weather_error),   // gdy brak kodu ikony
+        modifier = Modifier.size(64.dp)
+    )
 }
 
 @Composable

@@ -20,7 +20,10 @@ data class WeatherResponse(
 )
 
 @Serializable
-data class WeatherDescription(val description: String)
+data class WeatherDescription(
+    val description: String,
+    val icon: String                        // kod ikony, np. "04d" (dzień) / "04n" (noc)
+)
 
 @Serializable
 data class MainInfo(
@@ -33,9 +36,13 @@ data class MainInfo(
 @Serializable
 data class WindInfo(val speed: Double)
 
+/** Obrazek ikony pod stałym adresem serwisu; @2x = 100x100 px. */
+fun iconUrl(code: String) = "https://openweathermap.org/img/wn/$code@2x.png"
+
 fun WeatherResponse.toWeatherData() = WeatherData(
     cityName = name,
     description = weather.firstOrNull()?.description.orEmpty(),
+    iconUrl = weather.firstOrNull()?.icon?.let(::iconUrl),
     temp = main.temp,
     feelsLike = main.feelsLike,
     humidity = main.humidity,
