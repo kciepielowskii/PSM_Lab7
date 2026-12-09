@@ -1,0 +1,68 @@
+package com.example.weather
+
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
+import okhttp3.MediaType.Companion.toMediaType
+import retrofit2.Retrofit
+import retrofit2.converter.kotlinx.serialization.asConverterFactory
+import retrofit2.http.GET
+import retrofit2.http.Query
+
+// ---------- Odpowiedź serwisu: tylko pola, których używamy ----------
+
+@Serializable
+data class WeatherResponse(
+    val name: String,
+    val weather: List<WeatherDescription>,
+    val main: MainInfo,
+    val wind: WindInfo
+)
+
+@Serializable
+data class WeatherDescription(val description: String)
+
+@Serializable
+data class MainInfo(
+    val temp: Double,
+    @SerialName("feels_like") val feelsLike: Double,
+    val humidity: Int,
+    val pressure: Int
+)
+
+@Serializable
+data class WindInfo(val speed: Double)
+
+fun WeatherResponse.toWeatherData() = WeatherData(
+    cityName = name,
+    description = weather.firstOrNull()?.description.orEmpty(),
+    temp = main.temp,
+    feelsLike = main.feelsLike,
+    humidity = main.humidity,
+    pressure = main.pressure,
+    windSpeed = wind.speed
+)
+
+// ---------- Zapytanie jako deklaracja ----------
+
+interface OpenWeatherApi {
+    @GET("weather")                       // bez "/" na początku, inaczej 404
+    suspend fun currentWeather(
+        @Query("q") query: String,
+        @Query("appid") apiKey: String,
+        @Query("units") units: String,
+        @Query("lang") lang: String
+    ): WeatherResponse
+}
+
+object WeatherApi {
+    private const val BASE_URL = "https://api.openweathermap.org/data/2.5/"   // musi kończyć się "/"
+
+    private val json = Json { ignoreUnknownKeys = true }
+
+    val service: OpenWeatherApi = Retrofit.Builder()
+        .baseUrl(BASE_URL)
+        .addConverterFactory(json.asConverterFactory("application/json".toMediaType()))
+        .build()
+        .create(OpenWeatherApi::class.java)
+}

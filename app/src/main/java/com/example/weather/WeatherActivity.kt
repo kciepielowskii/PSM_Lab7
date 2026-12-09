@@ -34,14 +34,9 @@ import androidx.activity.compose.LocalActivity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.example.weather.ui.theme.WeatherTheme
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
-import org.json.JSONException
-import org.json.JSONObject
+import kotlinx.serialization.SerializationException
+import retrofit2.HttpException
 import java.io.IOException
-import java.net.HttpURLConnection
-import java.net.URL
-import java.net.URLEncoder
 import java.util.Locale
 import kotlin.math.roundToInt
 
@@ -79,54 +74,36 @@ sealed interface WeatherUiState {
     data class Failed(@StringRes val message: Int) : WeatherUiState
 }
 
-// ---------- Sieć ----------
+// ---------- Sieć (Retrofit, zadanie 1) ----------
 
-data class HttpResult(val code: Int, val body: String)
-
-fun buildWeatherUrl(city: String): URL {
-    val q = URLEncoder.encode("$city,pl", "UTF-8")
-    val lang = Locale.getDefault().language
-    val key = BuildConfig.OPENWEATHER_API_KEY
-    return URL("https://api.openweathermap.org/data/2.5/weather?q=$q&appid=$key&units=metric&lang=$lang")
-}
-
-fun fetchWeather(city: String): HttpResult {
-    val connection = buildWeatherUrl(city).openConnection() as HttpURLConnection
-    try {
-        connection.requestMethod = "GET"
-        connection.connectTimeout = 10_000
-        connection.readTimeout = 10_000
-        val code = connection.responseCode
-        val stream = if (code in 200..299) connection.inputStream else connection.errorStream
-        val body = stream?.bufferedReader()?.use { it.readText() } ?: ""
-        return HttpResult(code, body)
-    } finally {
-        connection.disconnect()
-    }
-}
-
-/** Każde zakończenie zapytania -> jeden stan. Wywoływać na Dispatchers.IO. */
-fun loadWeather(city: String): WeatherUiState {
+/** Każde zakończenie zapytania -> jeden stan. Retrofit sam wykonuje je poza wątkiem głównym. */
+suspend fun loadWeather(city: String): WeatherUiState {
     return try {
-        val result = fetchWeather(city)
-        Log.d(LOG_TAG, "kod: ${result.code}")
-        Log.d(LOG_TAG, "odpowiedź: ${result.body}")
-        when (result.code) {
-            200 -> WeatherUiState.Ready(parseWeather(result.body))
+        val response = WeatherApi.service.currentWeather(
+            query = "$city,pl",
+            apiKey = BuildConfig.OPENWEATHER_API_KEY,
+            units = "metric",
+            lang = Locale.getDefault().language
+        )
+        Log.d(LOG_TAG, "odpowiedź: $response")
+        WeatherUiState.Ready(response.toWeatherData())
+    } catch (e: HttpException) {                    // kod spoza 2xx
+        Log.d(LOG_TAG, "HttpException: ${e.code()}")
+        when (e.code()) {
             404 -> WeatherUiState.Failed(R.string.error_city_not_found)   // nie ma takiego miasta
             401 -> WeatherUiState.Failed(R.string.error_api_key)          // klucz odrzucony
             else -> WeatherUiState.Failed(R.string.error_unexpected)
         }
-    } catch (e: IOException) {                                          // brak sieci / przekroczony czas
+    } catch (e: IOException) {                      // brak sieci / przekroczony czas
         Log.d(LOG_TAG, "IOException: $e")
         WeatherUiState.Failed(R.string.error_no_connection)
-    } catch (e: JSONException) {                                        // nieoczekiwany kształt odpowiedzi
-        Log.d(LOG_TAG, "JSONException: $e")
+    } catch (e: SerializationException) {          // nieoczekiwany kształt odpowiedzi
+        Log.d(LOG_TAG, "SerializationException: $e")
         WeatherUiState.Failed(R.string.error_unexpected)
     }
 }
 
-// ---------- Rozbiór odpowiedzi ----------
+// ---------- Model danych dla ekranu ----------
 
 data class WeatherData(
     val cityName: String,
@@ -138,22 +115,6 @@ data class WeatherData(
     val windSpeed: Double
 )
 
-fun parseWeather(body: String): WeatherData {
-    val root = JSONObject(body)
-    val main = root.getJSONObject("main")
-    val weather = root.getJSONArray("weather").getJSONObject(0)
-    val wind = root.getJSONObject("wind")
-    return WeatherData(
-        cityName = root.getString("name"),
-        description = weather.getString("description"),
-        temp = main.getDouble("temp"),
-        feelsLike = main.getDouble("feels_like"),
-        humidity = main.getInt("humidity"),
-        pressure = main.getInt("pressure"),
-        windSpeed = wind.getDouble("speed")
-    )
-}
-
 // ---------- Ekran ----------
 
 @Composable
@@ -163,7 +124,7 @@ fun WeatherScreen(city: String, modifier: Modifier = Modifier) {
 
     LaunchedEffect(city) {
         Log.d(LOG_TAG, "wysyłam zapytanie dla: $city")
-        state = withContext(Dispatchers.IO) { loadWeather(city) }
+        state = loadWeather(city)
 
         // Nieudane zapytanie: wracamy na pierwszy ekran z powodem
         val s = state
