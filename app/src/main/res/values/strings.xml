@@ -12,6 +12,7 @@
     <string name="label_humidity">Humidity</string>
     <string name="label_pressure">Pressure</string>
     <string name="label_wind">Wind</string>
+    <string name="label_updated_at">Updated at %1$s</string>
 
     <!-- Błędy (zadanie 2) -->
     <string name="error_city_not_found">City not found. Please check the spelling.</string>

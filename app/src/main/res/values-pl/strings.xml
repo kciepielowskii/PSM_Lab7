@@ -12,6 +12,7 @@
     <string name="label_humidity">Wilgotność</string>
     <string name="label_pressure">Ciśnienie</string>
     <string name="label_wind">Wiatr</string>
+    <string name="label_updated_at">Zaktualizowano o %1$s</string>
 
     <!-- Błędy (zadanie 2) -->
     <string name="error_city_not_found">Nie znaleziono takiego miasta. Proszę sprawdzić pisownię.</string>

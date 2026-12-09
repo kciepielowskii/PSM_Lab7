@@ -6,15 +6,21 @@ import androidx.annotation.StringRes
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.serialization.SerializationException
 import retrofit2.HttpException
 import java.io.IOException
 import java.util.Locale
+
+/** Co ile odświeżamy przy otwartej aplikacji. */
+private const val REFRESH_INTERVAL_MS = 5 * 60 * 1000L
 
 // ---------- Cały stan ekranu w jednym obiekcie ----------
 
@@ -39,35 +45,63 @@ class WeatherViewModel(
     private val _state = MutableStateFlow(WeatherUiState())
     val state: StateFlow<WeatherUiState> = _state.asStateFlow()
 
+    private var lastAttempt = 0L            // czas ostatniej próby (udanej lub nie)
+    private var autoRefreshJob: Job? = null
+
     init {
         Log.d(LOG_TAG, "ViewModel utworzony dla: $city")
         refresh()                           // jedno zapytanie na wejście na ekran
     }
 
+    /** Odświeżenie na żądanie: wejście na ekran albo gest pociągnięcia. */
     fun refresh() {
+        viewModelScope.launch { load() }
+    }
+
+    /** Ekran widoczny (onStart): odliczanie liczone od ostatniej próby, więc obrót go nie zeruje. */
+    fun startAutoRefresh() {
+        if (autoRefreshJob?.isActive == true) return
+        autoRefreshJob = viewModelScope.launch {
+            while (isActive) {
+                val wait = (lastAttempt + REFRESH_INTERVAL_MS - System.currentTimeMillis())
+                    .coerceAtLeast(0)
+                Log.d(LOG_TAG, "następne odświeżenie za ${wait / 1000} s")
+                delay(wait)
+                load()
+            }
+        }
+    }
+
+    /** Aplikacja w tle (onStop): odliczanie wstrzymane. */
+    fun stopAutoRefresh() {
+        autoRefreshJob?.cancel()
+        autoRefreshJob = null
+        Log.d(LOG_TAG, "odliczanie wstrzymane")
+    }
+
+    private suspend fun load() {
         if (_state.value.isLoading) return  // nie dublujemy zapytań
-        viewModelScope.launch {
-            _state.update { it.copy(isLoading = true) }
-            try {
-                Log.d(LOG_TAG, "wysyłam zapytanie dla: $city")
-                when (val result = fetchWeather(city)) {
-                    is FetchResult.Success -> {
-                        CityStore.save(getApplication(), city)   // kontekst aplikacji, nie aktywności
-                        _state.update {
-                            it.copy(
-                                data = result.data,
-                                errorMessage = null,
-                                lastUpdated = System.currentTimeMillis()
-                            )
-                        }
-                    }
-                    is FetchResult.Error -> _state.update {
-                        it.copy(errorMessage = result.message)    // dane zostają
+        lastAttempt = System.currentTimeMillis()
+        _state.update { it.copy(isLoading = true) }
+        try {
+            Log.d(LOG_TAG, "wysyłam zapytanie dla: $city")
+            when (val result = fetchWeather(city)) {
+                is FetchResult.Success -> {
+                    CityStore.save(getApplication(), city)   // kontekst aplikacji, nie aktywności
+                    _state.update {
+                        it.copy(
+                            data = result.data,
+                            errorMessage = null,
+                            lastUpdated = System.currentTimeMillis()
+                        )
                     }
                 }
-            } finally {
-                _state.update { it.copy(isLoading = false) }      // zawsze, też przy błędzie
+                is FetchResult.Error -> _state.update {
+                    it.copy(errorMessage = result.message)    // dane zostają, dochodzi komunikat
+                }
             }
+        } finally {
+            _state.update { it.copy(isLoading = false) }      // zawsze, też przy błędzie
         }
     }
 
