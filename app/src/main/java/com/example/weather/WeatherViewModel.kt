@@ -11,6 +11,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
@@ -47,40 +48,76 @@ class WeatherViewModel(
 
     private var lastAttempt = 0L            // czas ostatniej próby (udanej lub nie)
     private var autoRefreshJob: Job? = null
+    private var networkJob: Job? = null
 
     init {
         Log.d(LOG_TAG, "ViewModel utworzony dla: $city")
+
         refresh()                           // jedno zapytanie na wejście na ekran
     }
 
-    /** Odświeżenie na żądanie: wejście na ekran albo gest pociągnięcia. */
+    /** Odświeżenie na żądanie: wejście na ekran albo gest pociągnięcia. Bez sieci - bez skutku. */
     fun refresh() {
+        if (!_state.value.isOnline) {
+            Log.d(LOG_TAG, "brak sieci - odświeżanie pominięte")
+            return
+        }
         viewModelScope.launch { load() }
     }
 
-    /** Ekran widoczny (onStart): odliczanie liczone od ostatniej próby, więc obrót go nie zeruje. */
-    fun startAutoRefresh() {
-        if (autoRefreshJob?.isActive == true) return
-        autoRefreshJob = viewModelScope.launch {
-            while (isActive) {
-                val wait = (lastAttempt + REFRESH_INTERVAL_MS - System.currentTimeMillis())
-                    .coerceAtLeast(0)
-                Log.d(LOG_TAG, "następne odświeżenie za ${wait / 1000} s")
-                delay(wait)
-                load()
-            }
-        }
+    /** Ekran widoczny (onStart): obserwacja sieci + odliczanie. */
+    fun onScreenStarted() {
+        startNetworkObserving()
+        startAutoRefresh()
     }
 
-    /** Aplikacja w tle (onStop): odliczanie wstrzymane. */
-    fun stopAutoRefresh() {
+    /** Ekran niewidoczny (onStop, w tym aplikacja w tle): wszystko wstrzymane, oddzwonienie wyrejestrowane. */
+    fun onScreenStopped() {
+        networkJob?.cancel()                // anulowanie zbierania -> awaitClose -> unregister
+        networkJob = null
         autoRefreshJob?.cancel()
         autoRefreshJob = null
         Log.d(LOG_TAG, "odliczanie wstrzymane")
     }
 
+    private fun startNetworkObserving() {
+        if (networkJob?.isActive == true) return
+        networkJob = viewModelScope.launch {
+            getApplication<Application>().networkStatus().collect { online ->
+                val wasOffline = !_state.value.isOnline
+                _state.update { it.copy(isOnline = online) }
+                if (online && wasOffline) {
+                    Log.d(LOG_TAG, "sieć wróciła - odświeżam bez gestu")
+                    viewModelScope.launch { load() }
+                }
+            }
+        }
+    }
+
+    /** Odliczanie liczone od ostatniej próby, więc obrót go nie zeruje. */
+    private fun startAutoRefresh() {
+        if (autoRefreshJob?.isActive == true) return
+        autoRefreshJob = viewModelScope.launch {
+            while (isActive) {
+                if (!_state.value.isOnline) {
+                    Log.d(LOG_TAG, "brak sieci - odliczanie wstrzymane do powrotu sieci")
+                    _state.first { it.isOnline }        // czekamy bez zapytań
+                }
+                val wait = (lastAttempt + REFRESH_INTERVAL_MS - System.currentTimeMillis())
+                    .coerceAtLeast(0)
+                if (wait > 0) {
+                    Log.d(LOG_TAG, "następne odświeżenie za ${wait / 1000} s")
+                    delay(wait)
+                    continue                            // po odczekaniu ponownie sprawdzamy sieć
+                }
+                load()
+            }
+        }
+    }
+
     private suspend fun load() {
         if (_state.value.isLoading) return  // nie dublujemy zapytań
+        if (!_state.value.isOnline) return  // bez sieci nie wysyłamy
         lastAttempt = System.currentTimeMillis()
         _state.update { it.copy(isLoading = true) }
         try {

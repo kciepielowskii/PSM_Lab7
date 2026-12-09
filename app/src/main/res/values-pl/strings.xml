@@ -13,6 +13,8 @@
     <string name="label_pressure">Ciśnienie</string>
     <string name="label_wind">Wiatr</string>
     <string name="label_updated_at">Zaktualizowano o %1$s</string>
+    <string name="banner_offline">Brak połączenia z internetem – odświeżanie niedostępne</string>
+    <string name="label_data_age">Dane sprzed %1$d min</string>
 
     <!-- Błędy (zadanie 2) -->
     <string name="error_city_not_found">Nie znaleziono takiego miasta. Proszę sprawdzić pisownię.</string>

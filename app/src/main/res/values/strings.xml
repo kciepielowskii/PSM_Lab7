@@ -13,6 +13,8 @@
     <string name="label_pressure">Pressure</string>
     <string name="label_wind">Wind</string>
     <string name="label_updated_at">Updated at %1$s</string>
+    <string name="banner_offline">No internet connection – refreshing unavailable</string>
+    <string name="label_data_age">Data from %1$d min ago</string>
 
     <!-- Błędy (zadanie 2) -->
     <string name="error_city_not_found">City not found. Please check the spelling.</string>

@@ -7,6 +7,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.LocalActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -29,6 +30,10 @@ import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import kotlinx.coroutines.delay
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
@@ -90,10 +95,10 @@ fun WeatherScreen(
     val state by viewModel.state.collectAsStateWithLifecycle()
     val activity = LocalActivity.current
 
-    // Odliczanie tylko, gdy ekran jest widoczny: onStart -> start, onStop -> stop
+    // Sieć i odliczanie tylko, gdy ekran jest widoczny: onStart -> start, onStop -> stop
     LifecycleStartEffect(viewModel) {
-        viewModel.startAutoRefresh()
-        onStopOrDispose { viewModel.stopAutoRefresh() }
+        viewModel.onScreenStarted()
+        onStopOrDispose { viewModel.onScreenStopped() }
     }
 
     // Pierwsze zapytanie nieudane (brak danych do pokazania) -> powrót z powodem, jak w Lab7
@@ -126,8 +131,14 @@ fun WeatherScreen(
                 .verticalScroll(rememberScrollState())
                 .padding(16.dp)
         ) {
+            // Brak sieci: pasek u góry + wiek danych (zadanie 5)
+            if (!state.isOnline) {
+                OfflineBanner()
+                Spacer(Modifier.height(8.dp))
+            }
+
             // Nieudane odświeżenie: komunikat DOKŁADANY do danych, nie zamiast nich
-            state.errorMessage?.let {
+            if (state.isOnline) state.errorMessage?.let {
                 Text(
                     stringResource(it),
                     color = MaterialTheme.colorScheme.error,
@@ -142,9 +153,42 @@ fun WeatherScreen(
                     stringResource(R.string.label_updated_at, formatTime(it)),
                     style = MaterialTheme.typography.bodySmall
                 )
+                if (!state.isOnline) DataAge(it)    // bez sieci: jak stare są dane
             }
         }
     }
+}
+
+/** Pasek u góry ekranu - wspólny dla obu ekranów. */
+@Composable
+fun OfflineBanner(modifier: Modifier = Modifier) {
+    Text(
+        text = stringResource(R.string.banner_offline),
+        color = MaterialTheme.colorScheme.onErrorContainer,
+        style = MaterialTheme.typography.bodyMedium,
+        modifier = modifier
+            .fillMaxWidth()
+            .background(MaterialTheme.colorScheme.errorContainer, MaterialTheme.shapes.small)
+            .padding(horizontal = 12.dp, vertical = 8.dp)
+    )
+}
+
+/** "Dane sprzed X min" - przelicza się co 30 s, żeby nie stało w miejscu. */
+@Composable
+fun DataAge(lastUpdated: Long) {
+    var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    LaunchedEffect(Unit) {
+        while (true) {
+            delay(30_000)
+            now = System.currentTimeMillis()
+        }
+    }
+    val minutes = ((now - lastUpdated) / 60_000).toInt()
+    Text(
+        stringResource(R.string.label_data_age, minutes),
+        color = MaterialTheme.colorScheme.error,
+        style = MaterialTheme.typography.bodySmall
+    )
 }
 
 fun formatTime(millis: Long): String =

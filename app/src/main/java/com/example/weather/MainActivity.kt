@@ -21,12 +21,14 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.weather.ui.theme.WeatherTheme
 
 class MainActivity : ComponentActivity() {
@@ -52,6 +54,11 @@ fun CityScreen(modifier: Modifier = Modifier) {
     // true, dopóki drugi ekran jest otwarty -> blokada podwójnego kliknięcia
     var waiting by rememberSaveable { mutableStateOf(false) }
 
+    // Stan sieci obserwowany tylko, gdy ekran jest widoczny (onStart..onStop);
+    // kontekst aplikacji, nie aktywności
+    val networkFlow = remember { context.applicationContext.networkStatus() }
+    val isOnline by networkFlow.collectAsStateWithLifecycle(initialValue = true)
+
     // Odbiór wyniku z WeatherActivity (odpowiednik registerForActivityResult w Compose)
     val launcher = rememberLauncherForActivityResult(
         ActivityResultContracts.StartActivityForResult()
@@ -63,6 +70,10 @@ fun CityScreen(modifier: Modifier = Modifier) {
     }
 
     Column(modifier = modifier.fillMaxSize().padding(16.dp)) {
+        if (!isOnline) {
+            OfflineBanner()
+            Spacer(Modifier.height(16.dp))
+        }
         Text(
             stringResource(R.string.title_current_weather),
             style = MaterialTheme.typography.headlineMedium
@@ -93,7 +104,8 @@ fun CityScreen(modifier: Modifier = Modifier) {
                     .putExtra(WeatherActivity.EXTRA_CITY, city.trim())
                 launcher.launch(intent)
             },
-            enabled = city.isNotBlank() && !waiting,   // puste pole / już czekamy -> brak zapytania
+            // puste pole / już czekamy / brak sieci -> przycisk nieaktywny
+            enabled = city.isNotBlank() && !waiting && isOnline,
             modifier = Modifier.fillMaxWidth()
         ) {
             Text(stringResource(R.string.button_check_weather))
