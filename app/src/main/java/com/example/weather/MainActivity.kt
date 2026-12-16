@@ -1,8 +1,17 @@
 package com.example.weather
 
+import android.Manifest
+import android.app.Activity
+import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
+import android.net.Uri
 import android.os.Bundle
+import android.provider.Settings
+import android.util.Log
+import android.widget.Toast
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.LocalActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -13,11 +22,14 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -28,8 +40,50 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.core.app.ActivityCompat
+import androidx.core.content.ContextCompat
+import androidx.core.content.edit
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.weather.ui.theme.WeatherTheme
+
+// Oba naraz: system pokaże jedno okno z wyborem dokładne / przybliżone (2.1)
+private val LOCATION_PERMISSIONS = arrayOf(
+    Manifest.permission.ACCESS_FINE_LOCATION,
+    Manifest.permission.ACCESS_COARSE_LOCATION
+)
+
+// Wystarczy jedno z dwóch – użytkownik mógł dać samo przybliżone
+private fun Context.hasLocationPermission(): Boolean =
+    LOCATION_PERMISSIONS.any {
+        ContextCompat.checkSelfPermission(this, it) == PackageManager.PERMISSION_GRANTED
+    }
+
+// true po pierwszej odmowie – system sugeruje wyjaśnić, po co nam uprawnienie
+private fun Activity.shouldShowLocationRationale(): Boolean =
+    LOCATION_PERMISSIONS.any {
+        ActivityCompat.shouldShowRequestPermissionRationale(this, it)
+    }
+
+// Trzecia informacja, której system nie daje: czy aplikacja już kiedyś pytała.
+// Bez niej "nie pytano" i "odmówiono trwale" wyglądają identycznie (rys. 2).
+private const val PREFS_PERMISSIONS = "permissions"
+private const val KEY_LOCATION_ASKED = "location_asked"
+
+private fun Context.wasLocationAsked(): Boolean =
+    getSharedPreferences(PREFS_PERMISSIONS, Context.MODE_PRIVATE)
+        .getBoolean(KEY_LOCATION_ASKED, false)
+
+private fun Context.markLocationAsked() =
+    getSharedPreferences(PREFS_PERMISSIONS, Context.MODE_PRIVATE)
+        .edit { putBoolean(KEY_LOCATION_ASKED, true) }
+
+// Ekran ustawień tej aplikacji – jedyna droga po odmowie trwałej
+private fun Context.openAppSettings() {
+    startActivity(
+        Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS)
+            .setData(Uri.fromParts("package", packageName, null))
+    )
+}
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -48,6 +102,33 @@ class MainActivity : ComponentActivity() {
 @Composable
 fun CityScreen(modifier: Modifier = Modifier) {
     val context = LocalContext.current
+    // shouldShowRequestPermissionRationale wymaga aktywności, nie samego kontekstu
+    val activity = LocalActivity.current
+
+    // Czy pokazać nasze okno z wyjaśnieniem; przetrwa obrót
+    var showRationale by rememberSaveable { mutableStateOf(false) }
+
+    // Na razie tylko wpis do dziennika; w zadaniu 2 tu będzie pobranie położenia
+    fun useLocation() {
+        Log.d(LOG_TAG, "uprawnienie jest – pobieram położenie")
+    }
+
+    // Rejestracja przy rysowaniu ekranu, nie w onClick (inaczej nie zadziała)
+    val locationPermissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestMultiplePermissions()
+    ) { grants ->
+        // Wynik przychodzi tutaj, a nie jako wartość zwracana
+        Log.d(LOG_TAG, "wynik prośby o położenie: $grants")
+        if (grants.values.any { it }) useLocation()
+        // odmowa: nic się nie psuje, miasto wpisywane ręcznie działa dalej
+    }
+
+    // Każde pytanie systemu przechodzi tędy – zapamiętujemy, że pytaliśmy
+    fun requestLocationPermission() {
+        context.markLocationAsked()
+        locationPermissionLauncher.launch(LOCATION_PERMISSIONS)
+    }
+
     var city by rememberSaveable { mutableStateOf(CityStore.load(context)) }
     // id komunikatu z zasobów (0 = brak błędu); przetrwa obrót
     var errorRes by rememberSaveable { mutableStateOf(0) }
@@ -110,5 +191,53 @@ fun CityScreen(modifier: Modifier = Modifier) {
         ) {
             Text(stringResource(R.string.button_check_weather))
         }
+        Spacer(Modifier.height(8.dp))
+
+        OutlinedButton(
+            onClick = {
+                // Stan sprawdzany przy KAŻDYM kliknięciu, nie raz przy starcie
+                when {
+                    // 1. Przyznane -> użyć
+                    context.hasLocationPermission() -> useLocation()
+                    // 2. Odmówione raz -> nasze wyjaśnienie, potem drugie pytanie
+                    activity?.shouldShowLocationRationale() == true -> showRationale = true
+                    // 3. Odmówione trwale (pytaliśmy, a system nie radzi wyjaśniać)
+                    //    -> okno by się nie pojawiło, więc prowadzimy do ustawień
+                    context.wasLocationAsked() -> {
+                        Log.d(LOG_TAG, "odmowa trwała – otwieram ustawienia")
+                        Toast.makeText(
+                            context, R.string.location_denied_settings, Toast.LENGTH_LONG
+                        ).show()
+                        context.openAppSettings()
+                    }
+                    // 4. Nie pytano -> pytamy wprost
+                    else -> requestLocationPermission()
+                }
+            },
+            enabled = !waiting && isOnline,
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Text(stringResource(R.string.button_my_location))
+        }
+    }
+
+    // Okno z wyjaśnieniem – nasze, nie systemowe
+    if (showRationale) {
+        AlertDialog(
+            onDismissRequest = { showRationale = false },
+            title = { Text(stringResource(R.string.rationale_location_title)) },
+            text = { Text(stringResource(R.string.rationale_location_text)) },
+            confirmButton = {
+                TextButton(onClick = {
+                    showRationale = false
+                    requestLocationPermission() // drugie pytanie
+                }) { Text(stringResource(R.string.button_continue)) }
+            },
+            dismissButton = {
+                TextButton(onClick = { showRationale = false }) {
+                    Text(stringResource(R.string.button_cancel))
+                }
+            }
+        )
     }
 }

@@ -15,6 +15,12 @@
     <string name="label_updated_at">Updated at %1$s</string>
     <string name="banner_offline">No internet connection – refreshing unavailable</string>
     <string name="label_data_age">Data from %1$d min ago</string>
+    <string name="button_my_location">Weather at my location</string>
+    <string name="rationale_location_title">Location access</string>
+    <string name="rationale_location_text">The app uses your location only to show the weather where you are right now. Approximate location is enough. Without it you can still type a city by hand.</string>
+    <string name="button_continue">Continue</string>
+    <string name="button_cancel">Cancel</string>
+    <string name="location_denied_settings">Location is blocked. Enable it in Permissions → Location.</string>
 
     <!-- Błędy (zadanie 2) -->
     <string name="error_city_not_found">City not found. Please check the spelling.</string>

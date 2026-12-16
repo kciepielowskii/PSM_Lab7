@@ -15,6 +15,12 @@
     <string name="label_updated_at">Zaktualizowano o %1$s</string>
     <string name="banner_offline">Brak połączenia z internetem – odświeżanie niedostępne</string>
     <string name="label_data_age">Dane sprzed %1$d min</string>
+    <string name="button_my_location">Pogoda w moim miejscu</string>
+    <string name="rationale_location_title">Dostęp do położenia</string>
+    <string name="rationale_location_text">Aplikacja używa położenia tylko po to, by pokazać pogodę tam, gdzie teraz jesteś. Wystarczy położenie przybliżone. Bez niego nadal możesz wpisać miasto ręcznie.</string>
+    <string name="button_continue">Dalej</string>
+    <string name="button_cancel">Anuluj</string>
+    <string name="location_denied_settings">Położenie jest zablokowane. Włącz je w Uprawnienia → Lokalizacja.</string>
 
     <!-- Błędy (zadanie 2) -->
     <string name="error_city_not_found">Nie znaleziono takiego miasta. Proszę sprawdzić pisownię.</string>
