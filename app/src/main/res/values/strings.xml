@@ -21,6 +21,9 @@
     <string name="button_continue">Continue</string>
     <string name="button_cancel">Cancel</string>
     <string name="location_denied_settings">Location is blocked. Enable it in Permissions → Location.</string>
+    <string name="label_my_location">My location</string>
+    <string name="error_location_unavailable">Could not determine your location. Try again or type a city.</string>
+    <string name="error_location_disabled">Location services are turned off. Turn them on in Settings or type a city.</string>
 
     <!-- Błędy (zadanie 2) -->
     <string name="error_city_not_found">City not found. Please check the spelling.</string>

@@ -21,6 +21,9 @@
     <string name="button_continue">Dalej</string>
     <string name="button_cancel">Anuluj</string>
     <string name="location_denied_settings">Położenie jest zablokowane. Włącz je w Uprawnienia → Lokalizacja.</string>
+    <string name="label_my_location">Moje położenie</string>
+    <string name="error_location_unavailable">Nie udało się ustalić położenia. Spróbuj ponownie albo wpisz miasto.</string>
+    <string name="error_location_disabled">Usługi lokalizacji są wyłączone. Włącz je w ustawieniach albo wpisz miasto.</string>
 
     <!-- Błędy (zadanie 2) -->
     <string name="error_city_not_found">Nie znaleziono takiego miasta. Proszę sprawdzić pisownię.</string>

@@ -60,6 +60,16 @@ interface OpenWeatherApi {
         @Query("units") units: String,
         @Query("lang") lang: String
     ): WeatherResponse
+
+    // Ten sam adres i ta sama odpowiedź – zamiast nazwy miasta współrzędne
+    @GET("weather")
+    suspend fun currentWeatherByCoords(
+        @Query("lat") lat: Double,
+        @Query("lon") lon: Double,
+        @Query("appid") apiKey: String,
+        @Query("units") units: String,
+        @Query("lang") lang: String
+    ): WeatherResponse
 }
 
 /** Wspólna konfiguracja JSON - używana przez Retrofit i przez testy. */

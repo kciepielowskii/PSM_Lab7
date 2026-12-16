@@ -34,6 +34,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -45,6 +46,7 @@ import androidx.core.content.ContextCompat
 import androidx.core.content.edit
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.weather.ui.theme.WeatherTheme
+import kotlinx.coroutines.launch
 
 // Oba naraz: system pokaże jedno okno z wyborem dokładne / przybliżone (2.1)
 private val LOCATION_PERMISSIONS = arrayOf(
@@ -108,9 +110,61 @@ fun CityScreen(modifier: Modifier = Modifier) {
     // Czy pokazać nasze okno z wyjaśnieniem; przetrwa obrót
     var showRationale by rememberSaveable { mutableStateOf(false) }
 
-    // Na razie tylko wpis do dziennika; w zadaniu 2 tu będzie pobranie położenia
+    var city by rememberSaveable { mutableStateOf(CityStore.load(context)) }
+    // id komunikatu z zasobów (0 = brak błędu); przetrwa obrót
+    var errorRes by rememberSaveable { mutableStateOf(0) }
+    // true, dopóki trwa odczyt położenia albo drugi ekran jest otwarty -> blokada przycisków
+    var waiting by rememberSaveable { mutableStateOf(false) }
+
+    // Stan sieci obserwowany tylko, gdy ekran jest widoczny (onStart..onStop);
+    // kontekst aplikacji, nie aktywności
+    val networkFlow = remember { context.applicationContext.networkStatus() }
+    val isOnline by networkFlow.collectAsStateWithLifecycle(initialValue = true)
+
+    // Odbiór wyniku z WeatherActivity (odpowiednik registerForActivityResult w Compose)
+    val launcher = rememberLauncherForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        waiting = false
+        if (result.resultCode == WeatherActivity.RESULT_ERROR) {
+            errorRes = result.data?.getIntExtra(WeatherActivity.EXTRA_ERROR, 0) ?: 0
+        }
+    }
+
+    // Odczyt położenia jest asynchroniczny – potrzebny zakres korutyn ekranu
+    val scope = rememberCoroutineScope()
+
     fun useLocation() {
         Log.d(LOG_TAG, "uprawnienie jest – pobieram położenie")
+
+        // Lokalizacja wyłączona w systemie: uprawnienie nic tu nie da, odczyt nie ma sensu
+        if (!context.isLocationEnabled()) {
+            Log.d(LOG_TAG, "usługi lokalizacji wyłączone")
+            Toast.makeText(context, R.string.error_location_disabled, Toast.LENGTH_LONG).show()
+            return
+        }
+
+        waiting = true                      // przyciski nieaktywne na czas odczytu
+        errorRes = 0
+        scope.launch {
+            val location = context.currentLocation()
+            if (location != null) {
+                Log.d(LOG_TAG, "położenie: lat=${location.latitude}, lon=${location.longitude}, " +
+                        "dokładność=${location.accuracy} m")
+                // Ten sam ekran pogody, zamiast miasta – współrzędne
+                val intent = Intent(context, WeatherActivity::class.java)
+                    .putExtra(WeatherActivity.EXTRA_LAT, location.latitude)
+                    .putExtra(WeatherActivity.EXTRA_LON, location.longitude)
+                launcher.launch(intent)     // waiting zdejmie powrót z ekranu pogody
+            } else {
+                // Pusty odczyt to normalny wynik, nie awaria
+                Log.d(LOG_TAG, "położenie: brak (null)")
+                waiting = false
+                Toast.makeText(
+                    context, R.string.error_location_unavailable, Toast.LENGTH_LONG
+                ).show()
+            }
+        }
     }
 
     // Rejestracja przy rysowaniu ekranu, nie w onClick (inaczej nie zadziała)
@@ -127,27 +181,6 @@ fun CityScreen(modifier: Modifier = Modifier) {
     fun requestLocationPermission() {
         context.markLocationAsked()
         locationPermissionLauncher.launch(LOCATION_PERMISSIONS)
-    }
-
-    var city by rememberSaveable { mutableStateOf(CityStore.load(context)) }
-    // id komunikatu z zasobów (0 = brak błędu); przetrwa obrót
-    var errorRes by rememberSaveable { mutableStateOf(0) }
-    // true, dopóki drugi ekran jest otwarty -> blokada podwójnego kliknięcia
-    var waiting by rememberSaveable { mutableStateOf(false) }
-
-    // Stan sieci obserwowany tylko, gdy ekran jest widoczny (onStart..onStop);
-    // kontekst aplikacji, nie aktywności
-    val networkFlow = remember { context.applicationContext.networkStatus() }
-    val isOnline by networkFlow.collectAsStateWithLifecycle(initialValue = true)
-
-    // Odbiór wyniku z WeatherActivity (odpowiednik registerForActivityResult w Compose)
-    val launcher = rememberLauncherForActivityResult(
-        ActivityResultContracts.StartActivityForResult()
-    ) { result ->
-        waiting = false
-        if (result.resultCode == WeatherActivity.RESULT_ERROR) {
-            errorRes = result.data?.getIntExtra(WeatherActivity.EXTRA_ERROR, 0) ?: 0
-        }
     }
 
     Column(modifier = modifier.fillMaxSize().padding(16.dp)) {

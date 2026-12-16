@@ -40,8 +40,14 @@ class WeatherViewModel(
     savedStateHandle: SavedStateHandle
 ) : AndroidViewModel(application) {
 
-    // Extra z Intentu trafia do SavedStateHandle automatycznie
-    val city: String = savedStateHandle[WeatherActivity.EXTRA_CITY] ?: ""
+    // Dwa źródła danych (lab 9): współrzędne z położenia albo miasto z klawiatury.
+    // Extra z Intentu trafia do SavedStateHandle automatycznie.
+    private val lat: Double? = savedStateHandle[WeatherActivity.EXTRA_LAT]
+    private val lon: Double? = savedStateHandle[WeatherActivity.EXTRA_LON]
+
+    // Nagłówek na ekranie ładowania: miasto albo "Moje położenie"
+    val city: String = savedStateHandle[WeatherActivity.EXTRA_CITY]
+        ?: application.getString(R.string.label_my_location)
 
     private val _state = MutableStateFlow(WeatherUiState())
     val state: StateFlow<WeatherUiState> = _state.asStateFlow()
@@ -121,10 +127,17 @@ class WeatherViewModel(
         lastAttempt = System.currentTimeMillis()
         _state.update { it.copy(isLoading = true) }
         try {
-            Log.d(LOG_TAG, "wysyłam zapytanie dla: $city")
-            when (val result = fetchWeather(city)) {
+            val result = if (lat != null && lon != null) {
+                Log.d(LOG_TAG, "wysyłam zapytanie dla: lat=$lat, lon=$lon")
+                fetchWeatherByCoords(lat, lon)
+            } else {
+                Log.d(LOG_TAG, "wysyłam zapytanie dla: $city")
+                fetchWeather(city)
+            }
+            when (result) {
                 is FetchResult.Success -> {
-                    CityStore.save(getApplication(), city)   // kontekst aplikacji, nie aktywności
+                    // Zapamiętujemy tylko miasto wpisane ręcznie, nie wynik z położenia
+                    if (lat == null) CityStore.save(getApplication(), city)
                     _state.update {
                         it.copy(
                             data = result.data,
@@ -154,14 +167,30 @@ sealed interface FetchResult {
     data class Error(@StringRes val message: Int) : FetchResult
 }
 
-suspend fun fetchWeather(city: String): FetchResult {
+suspend fun fetchWeather(city: String): FetchResult = fetch {
+    WeatherApi.service.currentWeather(
+        query = "$city,pl",
+        apiKey = BuildConfig.OPENWEATHER_API_KEY,
+        units = "metric",
+        lang = Locale.getDefault().language
+    )
+}
+
+/** To samo zapytanie, inne parametry: lat/lon zamiast q. */
+suspend fun fetchWeatherByCoords(lat: Double, lon: Double): FetchResult = fetch {
+    WeatherApi.service.currentWeatherByCoords(
+        lat = lat,
+        lon = lon,
+        apiKey = BuildConfig.OPENWEATHER_API_KEY,
+        units = "metric",
+        lang = Locale.getDefault().language
+    )
+}
+
+/** Wspólna obsługa błędów dla obu wariantów zapytania. */
+private suspend fun fetch(request: suspend () -> WeatherResponse): FetchResult {
     return try {
-        val response = WeatherApi.service.currentWeather(
-            query = "$city,pl",
-            apiKey = BuildConfig.OPENWEATHER_API_KEY,
-            units = "metric",
-            lang = Locale.getDefault().language
-        )
+        val response = request()
         Log.d(LOG_TAG, "odpowiedź: $response")
         FetchResult.Success(response.toWeatherData())
     } catch (e: HttpException) {                    // kod spoza 2xx

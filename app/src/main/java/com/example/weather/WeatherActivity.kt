@@ -54,6 +54,8 @@ class WeatherActivity : ComponentActivity() {
 
     companion object {
         const val EXTRA_CITY = "com.example.weather.EXTRA_CITY"
+        const val EXTRA_LAT = "com.example.weather.EXTRA_LAT"
+        const val EXTRA_LON = "com.example.weather.EXTRA_LON"
         const val EXTRA_ERROR = "com.example.weather.EXTRA_ERROR"
         const val RESULT_ERROR = Activity.RESULT_FIRST_USER
     }
