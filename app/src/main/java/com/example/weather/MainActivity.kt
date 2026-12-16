@@ -6,6 +6,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
 import android.util.Log
@@ -17,6 +18,7 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -28,6 +30,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -37,6 +40,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -183,6 +187,33 @@ fun CityScreen(modifier: Modifier = Modifier) {
         locationPermissionLauncher.launch(LOCATION_PERMISSIONS)
     }
 
+    // ---------- Powiadomienia o zmianie pogody (zadanie 3) ----------
+
+    // Włączone = użytkownik chce ORAZ zgoda jest (mógł ją cofnąć w ustawieniach)
+    var weatherAlerts by rememberSaveable {
+        mutableStateOf(context.isWeatherAlertsOn() && context.hasNotificationPermission())
+    }
+
+    fun setWeatherAlerts(on: Boolean) {
+        weatherAlerts = on
+        context.setWeatherAlertsOn(on)
+        Log.d(LOG_TAG, "powiadomienia o zmianie pogody: $on")
+        // zadanie 4: tu włączymy / odwołamy pracę w tle
+    }
+
+    // Osobna prośba – tylko o powiadomienia, w chwili włączania przełącznika
+    val notificationPermissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        Log.d(LOG_TAG, "wynik prośby o powiadomienia: $granted")
+        if (granted) {
+            setWeatherAlerts(true)
+        } else {
+            // Odmowa: przełącznik zostaje wyłączony, reszta aplikacji działa bez zmian
+            Toast.makeText(context, R.string.notifications_denied, Toast.LENGTH_LONG).show()
+        }
+    }
+
     Column(modifier = modifier.fillMaxSize().padding(16.dp)) {
         if (!isOnline) {
             OfflineBanner()
@@ -251,6 +282,49 @@ fun CityScreen(modifier: Modifier = Modifier) {
             modifier = Modifier.fillMaxWidth()
         ) {
             Text(stringResource(R.string.button_my_location))
+        }
+        Spacer(Modifier.height(16.dp))
+
+        // Przełącznik powiadomień – tu, a nie przy starcie, pada pytanie o zgodę
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                stringResource(R.string.label_weather_alerts),
+                modifier = Modifier.weight(1f)
+            )
+            Switch(
+                checked = weatherAlerts,
+                onCheckedChange = { on ->
+                    when {
+                        !on -> setWeatherAlerts(false)
+                        // zgoda już jest (albo API < 33, gdzie jej nie ma) -> po prostu włączamy
+                        context.hasNotificationPermission() -> setWeatherAlerts(true)
+                        // API 33+ bez zgody -> osobne pytanie tylko o powiadomienia
+                        Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU ->
+                            notificationPermissionLauncher.launch(
+                                Manifest.permission.POST_NOTIFICATIONS
+                            )
+                    }
+                }
+            )
+        }
+        Spacer(Modifier.height(8.dp))
+
+        // Napisy pobrane w części rysującej – odświeżą się przy zmianie języka/konfiguracji
+        val testTitle = stringResource(R.string.notification_test_title)
+        val testText = stringResource(R.string.notification_test_text)
+
+        // Próbne powiadomienie (zadanie 3, krok 2) – zanim podłączymy je do zmiany pogody
+        TextButton(
+            onClick = {
+                Log.d(LOG_TAG, "wysyłam próbne powiadomienie")
+                context.showWeatherNotification(testTitle, testText)
+            },
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Text(stringResource(R.string.button_test_notification))
         }
     }
 

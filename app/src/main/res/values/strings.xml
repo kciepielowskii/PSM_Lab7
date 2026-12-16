@@ -24,6 +24,13 @@
     <string name="label_my_location">My location</string>
     <string name="error_location_unavailable">Could not determine your location. Try again or type a city.</string>
     <string name="error_location_disabled">Location services are turned off. Turn them on in Settings or type a city.</string>
+    <string name="channel_weather_name">Weather changes</string>
+    <string name="channel_weather_description">Notifies when the weather at your location changes noticeably.</string>
+    <string name="button_test_notification">Send test notification</string>
+    <string name="notification_test_title">Weather in Tarnów has changed</string>
+    <string name="notification_test_text">From 3°C to 5°C, light rain</string>
+    <string name="label_weather_alerts">Weather change notifications</string>
+    <string name="notifications_denied">Notifications are off. The rest of the app works as before. You can allow them in Settings.</string>
 
     <!-- Błędy (zadanie 2) -->
     <string name="error_city_not_found">City not found. Please check the spelling.</string>
