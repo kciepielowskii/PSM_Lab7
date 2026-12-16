@@ -31,6 +31,9 @@
     <string name="notification_test_text">Z 3°C na 5°C, lekki deszcz</string>
     <string name="label_weather_alerts">Powiadomienia o zmianie pogody</string>
     <string name="notifications_denied">Powiadomienia wyłączone. Reszta aplikacji działa bez zmian. Możesz je włączyć w ustawieniach.</string>
+    <string name="button_test_worker">Uruchom odświeżanie w tle raz</string>
+    <string name="notification_weather_title">Zmiana pogody: %1$s</string>
+    <string name="notification_weather_text">Z %1$d°C na %2$d°C, %3$s</string>
 
     <!-- Błędy (zadanie 2) -->
     <string name="error_city_not_found">Nie znaleziono takiego miasta. Proszę sprawdzić pisownię.</string>

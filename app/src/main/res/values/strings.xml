@@ -31,6 +31,9 @@
     <string name="notification_test_text">From 3°C to 5°C, light rain</string>
     <string name="label_weather_alerts">Weather change notifications</string>
     <string name="notifications_denied">Notifications are off. The rest of the app works as before. You can allow them in Settings.</string>
+    <string name="button_test_worker">Run background refresh once</string>
+    <string name="notification_weather_title">Weather in %1$s has changed</string>
+    <string name="notification_weather_text">From %1$d°C to %2$d°C, %3$s</string>
 
     <!-- Błędy (zadanie 2) -->
     <string name="error_city_not_found">City not found. Please check the spelling.</string>

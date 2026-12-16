@@ -5,6 +5,7 @@ import android.app.Activity
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import java.util.concurrent.TimeUnit
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -51,6 +52,8 @@ import androidx.core.content.edit
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.weather.ui.theme.WeatherTheme
 import kotlinx.coroutines.launch
+import androidx.work.OneTimeWorkRequestBuilder
+import androidx.work.WorkManager
 
 // Oba naraz: system pokaże jedno okno z wyborem dokładne / przybliżone (2.1)
 private val LOCATION_PERMISSIONS = arrayOf(
@@ -198,7 +201,8 @@ fun CityScreen(modifier: Modifier = Modifier) {
         weatherAlerts = on
         context.setWeatherAlertsOn(on)
         Log.d(LOG_TAG, "powiadomienia o zmianie pogody: $on")
-        // zadanie 4: tu włączymy / odwołamy pracę w tle
+        // Praca w tle tylko przy włączonych powiadomieniach – bez nich nie ma po co jej uruchamiać
+        if (on) context.scheduleWeatherRefresh() else context.cancelWeatherRefresh()
     }
 
     // Osobna prośba – tylko o powiadomienia, w chwili włączania przełącznika
@@ -325,6 +329,21 @@ fun CityScreen(modifier: Modifier = Modifier) {
             modifier = Modifier.fillMaxWidth()
         ) {
             Text(stringResource(R.string.button_test_notification))
+        }
+        // Jednorazowe uruchomienie zadania (zadanie 4, krok 1) – zanim zaplanujemy cykliczne
+        // Jednorazowe uruchomienie z opóźnieniem 20 s – czas na zamknięcie aplikacji
+        TextButton(
+            onClick = {
+                Log.d(LOG_TAG, "zlecam jednorazowe odświeżenie w tle (za 20 s)")
+                WorkManager.getInstance(context).enqueue(
+                    OneTimeWorkRequestBuilder<WeatherWorker>()
+                        .setInitialDelay(20, TimeUnit.SECONDS)
+                        .build()
+                )
+            },
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Text(stringResource(R.string.button_test_worker))
         }
     }
 
